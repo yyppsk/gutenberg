@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { select, dispatch } from '@wordpress/data';
 import { uploadMedia } from '@wordpress/media-utils';
 import mediaUpload from '../';
@@ -176,5 +176,149 @@ describe( 'mediaUpload', () => {
 		expect( onError ).toHaveBeenCalledWith( 'Upload failed' );
 		expect( onSuccess ).toHaveBeenCalledTimes( 1 );
 		expect( onSuccess ).toHaveBeenCalledWith( [ uploadedA ] );
+	} );
+
+	describe( 'abort signal', () => {
+		// What `uploadMedia()` reports for a request its signal aborted: the
+		// browser's own wording, which is not written for users.
+		const abortError = () =>
+			new Error( 'signal is aborted without reason' );
+
+		// The editor store's actions, as mocked in `beforeEach`.
+		const editorActions = () =>
+			dispatch( 'core/editor' ) as Record< string, Mock >;
+
+		it( 'passes the signal on to uploadMedia', () => {
+			const { signal } = new AbortController();
+
+			mediaUpload( {
+				filesList: [ file( 'a.png' ) ],
+				isTransportOnly: true,
+				signal,
+			} );
+
+			expect( uploadMedia ).toHaveBeenCalledWith(
+				expect.objectContaining( { signal } )
+			);
+		} );
+
+		it( 'does not report a transport upload the caller aborted as an error', () => {
+			const controller = new AbortController();
+			const onError = vi.fn();
+			const onSuccess = vi.fn();
+			const onFileChange = vi.fn();
+
+			mediaUpload( {
+				filesList: [ file( 'a.png' ) ],
+				isTransportOnly: true,
+				signal: controller.signal,
+				onError,
+				onSuccess,
+				onFileChange,
+			} );
+
+			const uploadArgs = vi.mocked( uploadMedia ).mock.calls[ 0 ][ 0 ];
+
+			// `uploadMedia()` settles an aborted request the way it settles a
+			// failed one: it drops the file, then reports the rejection.
+			controller.abort();
+			uploadArgs.onFileChange?.( [] );
+			uploadArgs.onError?.( abortError() );
+
+			expect( onError ).not.toHaveBeenCalled();
+			expect( onSuccess ).not.toHaveBeenCalled();
+			expect( onFileChange ).toHaveBeenLastCalledWith( [] );
+			// A transport call never locks saving or tracks its files.
+			expect( editorActions().lockPostSaving ).not.toHaveBeenCalled();
+			expect( getState() ).toBeNull();
+		} );
+
+		it( 'still reports an upload that fails while its signal is not aborted', () => {
+			const { signal } = new AbortController();
+			const onError = vi.fn();
+
+			mediaUpload( {
+				filesList: [ file( 'a.png' ) ],
+				isTransportOnly: true,
+				signal,
+				onError,
+			} );
+
+			const uploadArgs = vi.mocked( uploadMedia ).mock.calls[ 0 ][ 0 ];
+			uploadArgs.onError?.( new Error( 'Upload failed' ) );
+
+			expect( onError ).toHaveBeenCalledTimes( 1 );
+			expect( onError ).toHaveBeenCalledWith( 'Upload failed' );
+		} );
+
+		it( 'releases the save lock and the progress tracker when an upload is aborted', () => {
+			const controller = new AbortController();
+			const onError = vi.fn();
+			const { unlockPostSaving, unlockPostAutosaving } = editorActions();
+
+			mediaUpload( {
+				filesList: [ file( 'a.png' ) ],
+				signal: controller.signal,
+				onError,
+			} );
+
+			expect( getState() ).toEqual(
+				expect.objectContaining( { total: 1, completed: 0 } )
+			);
+
+			const uploadArgs = vi.mocked( uploadMedia ).mock.calls[ 0 ][ 0 ];
+			controller.abort();
+			uploadArgs.onError?.( abortError() );
+
+			expect( onError ).not.toHaveBeenCalled();
+			expect( unlockPostSaving ).toHaveBeenCalledTimes( 1 );
+			expect( unlockPostAutosaving ).toHaveBeenCalledTimes( 1 );
+			expect( getState() ).toBeNull();
+		} );
+
+		it( 'calls onSuccess with the files that finished before the rest were aborted', () => {
+			const controller = new AbortController();
+			const onError = vi.fn();
+			const onSuccess = vi.fn();
+
+			mediaUpload( {
+				filesList: [ file( 'a.png' ), file( 'b.png' ) ],
+				signal: controller.signal,
+				onError,
+				onSuccess,
+			} );
+
+			const uploadArgs = vi.mocked( uploadMedia ).mock.calls[ 0 ][ 0 ];
+			const uploadedA = { id: 10, url: 'https://example.com/a.png' };
+
+			uploadArgs.onFileChange?.( [ uploadedA, { url: 'blob:b' } ] );
+			controller.abort();
+			uploadArgs.onFileChange?.( [ uploadedA ] );
+			uploadArgs.onError?.( abortError() );
+
+			expect( onError ).not.toHaveBeenCalled();
+			expect( onSuccess ).toHaveBeenCalledTimes( 1 );
+			expect( onSuccess ).toHaveBeenCalledWith( [ uploadedA ] );
+		} );
+
+		it( 'does not start an upload whose signal is already aborted', () => {
+			const controller = new AbortController();
+			controller.abort();
+			const onError = vi.fn();
+			const onFileChange = vi.fn();
+
+			mediaUpload( {
+				filesList: [ file( 'a.png' ) ],
+				signal: controller.signal,
+				onError,
+				onFileChange,
+			} );
+
+			expect( uploadMedia ).not.toHaveBeenCalled();
+			expect( onError ).not.toHaveBeenCalled();
+			expect( onFileChange ).not.toHaveBeenCalled();
+			expect( editorActions().lockPostSaving ).not.toHaveBeenCalled();
+			expect( getState() ).toBeNull();
+		} );
 	} );
 } );

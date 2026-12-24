@@ -458,6 +458,7 @@ _Parameters_
 - _$0.onSuccess_ `MediaUploadArgs[ 'onSuccess' ]`: Function called after the final representation of the file is available.
 - _$0.multiple_ `MediaUploadArgs[ 'multiple' ]`: Whether to allow multiple files to be uploaded.
 - _$0.isTransportOnly_ `MediaUploadArgs[ 'isTransportOnly' ]`: Whether the caller owns the upload lifecycle UX (progress tracking and save locking) and uses this function only as its server transport. Set by the `@wordpress/upload-media` queue, which counts its own items for the progress snackbar and locks saving via `useUploadSaveLock`.
+- _$0.signal_ `MediaUploadArgs[ 'signal' ]`: Abort signal. Aborting it cancels the upload requests still in flight. A cancelled upload is not reported through `onError`.
 
 ### MediaUploadCheck
 

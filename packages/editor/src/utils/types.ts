@@ -44,6 +44,7 @@ export interface MediaUploadArgs {
 	onSuccess?: UploadMediaArgs[ 'onFileChange' ];
 	multiple?: boolean;
 	isTransportOnly?: boolean;
+	signal?: UploadMediaArgs[ 'signal' ];
 }
 
 export interface CurrentPost {

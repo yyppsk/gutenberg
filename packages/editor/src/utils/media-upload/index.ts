@@ -34,6 +34,8 @@ const noop = () => {};
  *                             save locking) and uses this function only as its server transport. Set
  *                             by the `@wordpress/upload-media` queue, which counts its own items for
  *                             the progress snackbar and locks saving via `useUploadSaveLock`.
+ * @param $0.signal            Abort signal. Aborting it cancels the upload requests still in
+ *                             flight. A cancelled upload is not reported through `onError`.
  */
 export default function mediaUpload( {
 	additionalData = {},
@@ -45,7 +47,14 @@ export default function mediaUpload( {
 	onSuccess,
 	multiple = true,
 	isTransportOnly = false,
+	signal,
 }: MediaUploadArgs ) {
+	// The caller cancelled before anything was sent, so there is nothing to
+	// upload, lock or track.
+	if ( signal?.aborted ) {
+		return;
+	}
+
 	// A caller that takes a single file refuses a multi-file batch outright.
 	// `uploadMedia()` makes the same check, but reports the refusal as one
 	// error for the whole batch, which would leave every other file in it
@@ -174,10 +183,16 @@ export default function mediaUpload( {
 				// an upload that completed.
 				trackFailure( 1 );
 			}
-			onError( message );
+			// A request the caller aborted did not fail, and the caller
+			// already knows about it. Its only message is the browser's own
+			// wording for an aborted request, which is not written for users.
+			if ( ! signal?.aborted ) {
+				onError( message );
+			}
 			maybeCallOnSuccess();
 		},
 		wpAllowedMimeTypes,
 		multiple,
+		signal,
 	} );
 }

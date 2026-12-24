@@ -725,6 +725,38 @@ describe( 'actions', () => {
 			);
 		} );
 
+		it( 'ignores the error an upload reports for the request its cancellation aborted', async () => {
+			const onError = vi.fn();
+			unlock( registry.dispatch( uploadStore ) ).addItem( {
+				file: jpegFile,
+				onError,
+			} );
+			const item = unlock(
+				registry.select( uploadStore )
+			).getAllItems()[ 0 ];
+			const signal = item.abortController?.signal;
+
+			const cancelError = new Error( 'User cancelled' );
+			await registry
+				.dispatch( uploadStore )
+				.cancelItem( item.id, cancelError );
+
+			expect( signal?.aborted ).toBe( true );
+
+			// The aborted request then rejects, and the `mediaUpload` setting
+			// may report that through the `onError` it got from `uploadItem`,
+			// which cancels the item once more.
+			await registry
+				.dispatch( uploadStore )
+				.cancelItem(
+					item.id,
+					new Error( 'signal is aborted without reason' )
+				);
+
+			expect( onError ).toHaveBeenCalledTimes( 1 );
+			expect( onError ).toHaveBeenCalledWith( cancelError );
+		} );
+
 		it( 'removes item from queue after cancelling', async () => {
 			unlock( registry.dispatch( uploadStore ) ).addItem( {
 				file: jpegFile,

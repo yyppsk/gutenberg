@@ -13,7 +13,7 @@
 
 ### Bug Fixes
 
--   `mediaUpload`: Accept a `signal` and pass it to the upload requests, so that cancelling an upload in the `@wordpress/upload-media` queue aborts its request instead of letting it finish on the server. An upload aborted this way is not reported through `onError`.
+-   `mediaUpload`: Accept a `signal` and pass it to the upload requests, so that an upload cancelled with the `cancelItem` action of the `@wordpress/upload-media` store has its request aborted. Aborting does not undo an upload the server has already received. An upload aborted this way is not reported through `onError`, unless the signal timed out.
 -   Saving: Fail a save or autosave that gets no response within 60 seconds, instead of staying on "Saving" until the page is reloaded ([#88708](https://github.com/WordPress/gutenberg/pull/88708)).
 -   Notes: Name the reply field after its visible "Reply or @ mention" text, remove the internal note ID from the edit field's accessible name, and name the edit field of a reply "Edit reply" ([#87442](https://github.com/WordPress/gutenberg/pull/87442)).
 -   Post schedule label: Show the full date instead of "Today" or "Tomorrow" when the user's and site's UTC offsets differ on the scheduled date, and show the site's timezone abbreviation for that date ([#88780](https://github.com/WordPress/gutenberg/pull/88780)).

@@ -254,7 +254,12 @@ describe( 'mediaUpload', () => {
 		it( 'releases the save lock and the progress tracker when an upload is aborted', () => {
 			const controller = new AbortController();
 			const onError = vi.fn();
-			const { unlockPostSaving, unlockPostAutosaving } = editorActions();
+			const {
+				lockPostSaving,
+				unlockPostSaving,
+				lockPostAutosaving,
+				unlockPostAutosaving,
+			} = editorActions();
 
 			mediaUpload( {
 				filesList: [ file( 'a.png' ) ],
@@ -268,11 +273,17 @@ describe( 'mediaUpload', () => {
 
 			const uploadArgs = vi.mocked( uploadMedia ).mock.calls[ 0 ][ 0 ];
 			controller.abort();
+			uploadArgs.onFileChange?.( [] );
 			uploadArgs.onError?.( abortError() );
 
 			expect( onError ).not.toHaveBeenCalled();
-			expect( unlockPostSaving ).toHaveBeenCalledTimes( 1 );
-			expect( unlockPostAutosaving ).toHaveBeenCalledTimes( 1 );
+			// The lock taken for this upload is the one released.
+			expect( unlockPostSaving ).toHaveBeenCalledWith(
+				lockPostSaving.mock.calls[ 0 ][ 0 ]
+			);
+			expect( unlockPostAutosaving ).toHaveBeenCalledWith(
+				lockPostAutosaving.mock.calls[ 0 ][ 0 ]
+			);
 			expect( getState() ).toBeNull();
 		} );
 
@@ -319,6 +330,59 @@ describe( 'mediaUpload', () => {
 			expect( onFileChange ).not.toHaveBeenCalled();
 			expect( editorActions().lockPostSaving ).not.toHaveBeenCalled();
 			expect( getState() ).toBeNull();
+		} );
+
+		describe( 'timed out', () => {
+			// What a signal from `AbortSignal.timeout()` aborts with. It is
+			// `aborted` like a cancelled one, but nobody cancelled the upload.
+			const timedOutSignal = () => {
+				const controller = new AbortController();
+				controller.abort(
+					new DOMException( 'signal timed out', 'TimeoutError' )
+				);
+				return controller.signal;
+			};
+
+			it( 'starts an upload whose signal has already timed out', () => {
+				const signal = timedOutSignal();
+
+				mediaUpload( {
+					filesList: [ file( 'a.png' ) ],
+					isTransportOnly: true,
+					signal,
+				} );
+
+				// Its request fails at once, and `uploadMedia()` reports that.
+				expect( uploadMedia ).toHaveBeenCalledWith(
+					expect.objectContaining( { signal } )
+				);
+			} );
+
+			it( 'reports an upload that timed out as an error', () => {
+				const controller = new AbortController();
+				const onError = vi.fn();
+
+				mediaUpload( {
+					filesList: [ file( 'a.png' ) ],
+					isTransportOnly: true,
+					signal: controller.signal,
+					onError,
+				} );
+
+				const uploadArgs =
+					vi.mocked( uploadMedia ).mock.calls[ 0 ][ 0 ];
+				controller.abort(
+					new DOMException( 'signal timed out', 'TimeoutError' )
+				);
+				uploadArgs.onFileChange?.( [] );
+				// The message `apiFetch` gives a request that timed out.
+				uploadArgs.onError?.( new Error( 'The request timed out.' ) );
+
+				expect( onError ).toHaveBeenCalledTimes( 1 );
+				expect( onError ).toHaveBeenCalledWith(
+					'The request timed out.'
+				);
+			} );
 		} );
 	} );
 } );

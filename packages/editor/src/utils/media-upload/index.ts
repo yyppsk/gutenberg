@@ -18,6 +18,20 @@ import {
 const noop = () => {};
 
 /**
+ * Whether the caller cancelled the upload through its abort signal.
+ *
+ * A signal from `AbortSignal.timeout()` is aborted too once its time is up, but
+ * that upload failed and the caller did not ask for it to stop, so it is
+ * reported like any other failure.
+ *
+ * @param signal The abort signal passed by the caller, if any.
+ * @return Whether the signal is aborted for a reason other than a timeout.
+ */
+function isCancelled( signal?: AbortSignal ): boolean {
+	return !! signal?.aborted && signal.reason?.name !== 'TimeoutError';
+}
+
+/**
  * Upload a media file when the file upload button is activated.
  * Wrapper around uploadMedia() that injects the current post ID.
  *
@@ -34,8 +48,10 @@ const noop = () => {};
  *                             save locking) and uses this function only as its server transport. Set
  *                             by the `@wordpress/upload-media` queue, which counts its own items for
  *                             the progress snackbar and locks saving via `useUploadSaveLock`.
- * @param $0.signal            Abort signal. Aborting it cancels the upload requests still in
- *                             flight. A cancelled upload is not reported through `onError`.
+ * @param $0.signal            Abort signal. Aborting it aborts the upload requests still in flight;
+ *                             a request the server has already received may still create its
+ *                             attachment. An upload aborted this way is not reported through
+ *                             `onError`, unless the signal timed out (`AbortSignal.timeout()`).
  */
 export default function mediaUpload( {
 	additionalData = {},
@@ -50,8 +66,9 @@ export default function mediaUpload( {
 	signal,
 }: MediaUploadArgs ) {
 	// The caller cancelled before anything was sent, so there is nothing to
-	// upload, lock or track.
-	if ( signal?.aborted ) {
+	// upload, lock or track. A signal that has timed out is let through: its
+	// requests fail at once, and the caller is told so through `onError`.
+	if ( isCancelled( signal ) ) {
 		return;
 	}
 
@@ -180,13 +197,16 @@ export default function mediaUpload( {
 				clearSaveLock();
 				// Failed files still count as "done" for the snackbar, but are
 				// tallied so it doesn't report a batch that failed outright as
-				// an upload that completed.
+				// an upload that completed. A file whose upload the caller
+				// cancelled is tallied with them, because it did not upload
+				// either; the `@wordpress/upload-media` store counts a cancelled
+				// item the same way.
 				trackFailure( 1 );
 			}
-			// A request the caller aborted did not fail, and the caller
-			// already knows about it. Its only message is the browser's own
-			// wording for an aborted request, which is not written for users.
-			if ( ! signal?.aborted ) {
+			// The caller cancelled this upload and so already knows about it.
+			// The only message there is to pass on is the browser's wording
+			// for an aborted request, which is not written for users.
+			if ( ! isCancelled( signal ) ) {
 				onError( message );
 			}
 			maybeCallOnSuccess();

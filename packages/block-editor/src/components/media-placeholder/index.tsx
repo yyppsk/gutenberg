@@ -289,7 +289,8 @@ export function MediaPlaceholder( {
 									type: blockType,
 								},
 								onFileChange: ( [ media ] ) => {
-									if ( media.id ) {
+									// A failed upload leaves the list empty.
+									if ( media?.id ) {
 										resolve( media );
 									}
 								},

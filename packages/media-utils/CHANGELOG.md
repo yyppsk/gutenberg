@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Bug Fixes
+
+-   `uploadMedia`: Call `onError` for a file that fails to upload even when `onFileChange` throws as the failed file is removed from the list.
+
 ## 6.4.0 (2026-12-16)
 
 ### Bug Fixes

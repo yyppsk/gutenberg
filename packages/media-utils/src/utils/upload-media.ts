@@ -135,17 +135,20 @@ export function uploadMedia( {
 			);
 			setAndUpdateFiles( index, attachment );
 		} catch ( error ) {
-			// Reset to empty on failure.
-			setAndUpdateFiles( index, null );
-
-			onError?.(
-				new UploadError( {
-					code: 'GENERAL',
-					message: getUploadErrorMessage( error, file.name ),
-					file,
-					cause: error instanceof Error ? error : undefined,
-				} )
-			);
+			try {
+				// Reset to empty on failure.
+				setAndUpdateFiles( index, null );
+			} finally {
+				// Report the failure even when `onFileChange` throws.
+				onError?.(
+					new UploadError( {
+						code: 'GENERAL',
+						message: getUploadErrorMessage( error, file.name ),
+						file,
+						cause: error instanceof Error ? error : undefined,
+					} )
+				);
+			}
 		}
 	} );
 }

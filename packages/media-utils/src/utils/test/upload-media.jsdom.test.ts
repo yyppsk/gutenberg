@@ -23,6 +23,16 @@ const imageFile = new window.File( [ 'fake_file' ], 'test.jpeg', {
 	type: 'image/jpeg',
 } );
 
+type RejectionListener = ( reason: unknown ) => void;
+
+// The part of Node's `process` that tells of unhandled rejections, which the
+// test environment's types leave out.
+const nodeProcess = process as unknown as {
+	listeners: ( event: 'unhandledRejection' ) => RejectionListener[];
+	on: ( event: 'unhandledRejection', listener: RejectionListener ) => void;
+	removeAllListeners: ( event: 'unhandledRejection' ) => void;
+};
+
 describe( 'uploadMedia', () => {
 	afterEach( () => {
 		vi.clearAllMocks();
@@ -260,6 +270,57 @@ describe( 'uploadMedia', () => {
 				message: 'Failed to upload "test.jpeg". Please try again.',
 				file: imageFile,
 			} )
+		);
+	} );
+
+	it( 'should report a failed upload when onFileChange throws as the failed file is removed', async () => {
+		const cause = new Error( 'Upload failed.' );
+		( uploadToServer as Mock ).mockRejectedValue( cause );
+
+		// The upload is not awaited, so what `onFileChange` throws surfaces as
+		// an unhandled rejection. Listen for it in place of the test runner,
+		// which fails the run on one.
+		const runnerListeners = nodeProcess.listeners( 'unhandledRejection' );
+		nodeProcess.removeAllListeners( 'unhandledRejection' );
+		const onUnhandledRejection = vi.fn();
+		nodeProcess.on( 'unhandledRejection', onUnhandledRejection );
+
+		const onError = vi.fn();
+		// Reads the first file without checking that there is one, so it
+		// throws when the failed file is removed and the list is empty.
+		const onFileChange = vi.fn( ( [ media ]: Array< { id?: number } > ) => {
+			return media.id;
+		} );
+
+		try {
+			uploadMedia( {
+				filesList: [ imageFile ],
+				onError,
+				onFileChange,
+			} );
+
+			await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+		} finally {
+			nodeProcess.removeAllListeners( 'unhandledRejection' );
+			runnerListeners.forEach( ( listener ) =>
+				nodeProcess.on( 'unhandledRejection', listener )
+			);
+		}
+
+		expect( onFileChange ).toHaveBeenLastCalledWith( [] );
+		expect( onError ).toHaveBeenCalledTimes( 1 );
+		expect( onError ).toHaveBeenCalledWith(
+			new UploadError( {
+				code: 'GENERAL',
+				message: 'Upload failed.',
+				file: imageFile,
+				cause,
+			} )
+		);
+		// The error from `onFileChange` is still thrown, not swallowed.
+		expect( onUnhandledRejection ).toHaveBeenCalledTimes( 1 );
+		expect( onUnhandledRejection.mock.calls[ 0 ][ 0 ] ).toBeInstanceOf(
+			TypeError
 		);
 	} );
 } );

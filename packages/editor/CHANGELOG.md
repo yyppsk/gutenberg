@@ -18,7 +18,7 @@
 -   Post schedule label: Show the full date instead of "Today" or "Tomorrow" when the user's and site's UTC offsets differ on the scheduled date, and show the site's timezone abbreviation for that date ([#88780](https://github.com/WordPress/gutenberg/pull/88780)).
 -   Start page options: Don't open the "Choose a pattern" modal while a welcome guide is showing. The guide introduces the editor itself, so it now takes precedence, and the pattern modal opens once the guide is dismissed ([#81276](https://github.com/WordPress/gutenberg/pull/81276)).
 -   Post transform panel and start-template modal: Don't crash the Template tab of the sidebar or the "Choose a pattern" modal for a new template when they render before the active theme has loaded ([#88990](https://github.com/WordPress/gutenberg/pull/88990)).
--   `PostFeaturedImage`: Don't throw from the `onDropImage` prop when the upload of a dropped image fails.
+-   `PostFeaturedImage`: Don't throw from the `onDropImage` prop when the upload of a dropped image fails, and don't unset the featured image while the upload is in progress.
 
 ## 16.4.0 (2026-12-16)
 

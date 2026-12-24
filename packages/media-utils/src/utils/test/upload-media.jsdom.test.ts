@@ -28,7 +28,7 @@ type RejectionListener = ( reason: unknown ) => void;
 // The part of Node's `process` that tells of unhandled rejections, which the
 // test environment's types leave out.
 const nodeProcess = process as unknown as {
-	listeners: ( event: 'unhandledRejection' ) => RejectionListener[];
+	rawListeners: ( event: 'unhandledRejection' ) => RejectionListener[];
 	on: ( event: 'unhandledRejection', listener: RejectionListener ) => void;
 	removeAllListeners: ( event: 'unhandledRejection' ) => void;
 };
@@ -280,7 +280,8 @@ describe( 'uploadMedia', () => {
 		// The upload is not awaited, so what `onFileChange` throws surfaces as
 		// an unhandled rejection. Listen for it in place of the test runner,
 		// which fails the run on one.
-		const runnerListeners = nodeProcess.listeners( 'unhandledRejection' );
+		const runnerListeners =
+			nodeProcess.rawListeners( 'unhandledRejection' );
 		nodeProcess.removeAllListeners( 'unhandledRejection' );
 		const onUnhandledRejection = vi.fn();
 		nodeProcess.on( 'unhandledRejection', onUnhandledRejection );

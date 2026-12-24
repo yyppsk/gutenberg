@@ -378,8 +378,9 @@ const applyWithDispatch = withDispatch( ( dispatch, ownProps, { select } ) => {
 				allowedTypes: [ 'image' ],
 				filesList,
 				onFileChange( [ image ] ) {
-					// A failed upload leaves the list empty.
-					if ( image ) {
+					// A failed upload leaves the list empty, and a file still
+					// being uploaded has no `id` yet.
+					if ( image?.id ) {
 						editPost( { featured_media: image.id } );
 					}
 				},
